@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "dash": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797257454,
+        "narHash": "sha256-qy0GcMQmYoMjTS1CAyvn6TpL8rjkfN2ym8KTfkups0Q=",
+        "owner": "UberM1",
+        "repo": "dash",
+        "rev": "69209d9f978d013f46a22a4321185e9a6e41d68d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "UberM1",
+        "ref": "nix",
+        "repo": "dash",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1796961681,
@@ -18,6 +35,7 @@
     },
     "root": {
       "inputs": {
+        "dash": "dash",
         "nixpkgs": "nixpkgs",
         "vanilla-media": "vanilla-media",
         "wand": "wand"

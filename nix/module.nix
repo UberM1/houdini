@@ -1,7 +1,8 @@
 # services.houdini: login server, world servers, their Postgres and Redis, and
-# optionally the AS3 ("vanilla") web client served by nginx.
+# optionally the AS3 ("vanilla") web client and dash served by nginx.
 {
   wand,
+  dashSrc,
   vanilla-media,
 }: {
   config,
@@ -115,6 +116,66 @@
   tpl = "${wand}/templates/vanilla-media";
   playIndex = lang: render "index-${lang}.html" "${tpl}/play/${lib.optionalString (lang != "en") "${lang}/"}index.html.template";
   environmentData = render "environment_data.xml" "${tpl}/media/play/web_service/environment_data.xml.template";
+
+  # dash reads a Python config module. No secrets in it: Postgres is peer
+  # auth, there is no reCAPTCHA (the mesh is the gate) and no outgoing mail.
+  pyBool = b:
+    if b
+    then "True"
+    else "False";
+  dashConfig = pkgs.writeText "config.py" ''
+    ADDRESS = '127.0.0.1'
+    PORT = ${toString cfg.dash.port}
+    POSTGRES_HOST = ""
+    POSTGRES_NAME = '${cfg.database.name}'
+    POSTGRES_USER = '${cfg.database.user}'
+    POSTGRES_PASSWORD = ""
+    REDIS_ADDRESS = '${cfg.redis.address}'
+    REDIS_PORT = ${toString cfg.redis.port}
+    GCAPTCHA_URL = 'https://www.google.com/recaptcha/api/siteverify'
+    GSITE_KEY = ""
+    GSECRET_KEY = ""
+    USERNAME_FORCE_CASE = True
+    APPROVE_USERNAME = ${pyBool cfg.dash.approveUsernames}
+    ACTIVATE_PLAYER = True
+    LEGACY_ACTIVATE_REDIRECT = '${playUrl}'
+    VANILLA_ACTIVATE_REDIRECT = '${playUrl}'
+    EMAIL_METHOD = ""
+    SITE_NAME = '${cfg.dash.siteName}'
+    FROM_EMAIL = 'noreply@localhost'
+    SENDGRID_API_KEY = ""
+    SMTP_HOST = ""
+    SMTP_PORT = 0
+    SMTP_USER = ""
+    SMTP_PASS = ""
+    SMTP_SSL = False
+    EMAIL_WHITELIST = []
+    MAX_ACCOUNT_EMAIL = ${toString cfg.dash.maxAccountsPerEmail}
+    STATIC_KEY = 'houdini'
+    LEGACY_PLAY_LINK = '${playUrl}'
+    VANILLA_PLAY_LINK = '${playUrl}'
+    AUTH_TTL = 3600
+    PASSWORD_REDIRECT = ""
+    LOGIN_FAILURE_TIMER = 3600
+    LOGIN_FAILURE_LIMIT = 5
+    CJS_HOST = '${cfg.publicAddress}'
+    CJS_PORT = 7002
+  '';
+
+  # dash reads everything relative to its working directory, avatar items
+  # included, so it runs from this tree rather than from the package.
+  dashRoot = pkgs.runCommand "houdini-dash-root" {} ''
+    mkdir $out
+    for entry in ${cfg.dash.package}/share/dash/*; do ln -s "$entry" $out/; done
+    ln -s ${web.mediaDir}/media/avatar/paper $out/items
+    ln -s ${dashConfig} $out/config.py
+  '';
+
+  dashUrl = "http://127.0.0.1:${toString cfg.dash.port}";
+  toDash = path: {
+    proxyPass = dashUrl + path;
+    recommendedProxySettings = true;
+  };
 
   crossdomain = pkgs.writeText "crossdomain.xml" ''
     <?xml version="1.0"?>
@@ -243,6 +304,33 @@ in {
         default = 8091;
       };
     };
+
+    dash = {
+      enable = mkEnableOption "dash, for sign-up with the paper doll, avatars and password reset; needs web.enable";
+      package = mkOption {
+        type = types.package;
+        default = pkgs.callPackage ./dash.nix {src = dashSrc;};
+        defaultText = lib.literalExpression "pkgs.callPackage ./dash.nix {src = inputs.dash;}";
+      };
+      port = mkOption {
+        type = types.port;
+        default = 3000;
+        description = "Loopback port; nginx is what clients reach.";
+      };
+      approveUsernames = mkOption {
+        type = types.bool;
+        default = true;
+        description = "When false, other players see a placeholder name until a moderator approves it.";
+      };
+      siteName = mkOption {
+        type = types.str;
+        default = "Club Penguin";
+      };
+      maxAccountsPerEmail = mkOption {
+        type = types.int;
+        default = 5;
+      };
+    };
   };
 
   config = mkIf cfg.enable {
@@ -250,6 +338,10 @@ in {
       {
         assertion = cfg.worlds != {};
         message = "services.houdini.worlds must define at least one world.";
+      }
+      {
+        assertion = cfg.dash.enable -> web.enable;
+        message = "services.houdini.dash is reached through the web vhosts; enable services.houdini.web too.";
       }
     ];
 
@@ -308,6 +400,13 @@ in {
         };
 
         houdini-login = serverUnit "Houdini login server" ["login" "--port" (toString cfg.login.port)];
+
+        houdini-dash = mkIf cfg.dash.enable (lib.recursiveUpdate (serverUnit "Houdini dash web services" []) {
+          serviceConfig = {
+            ExecStart = "${lib.getExe cfg.dash.package} -c config.py";
+            WorkingDirectory = dashRoot;
+          };
+        });
       }
       // lib.mapAttrs' (name: w: let
         unit = serverUnit "Houdini world ${w.displayName}" [
@@ -352,7 +451,23 @@ in {
               "= /servers.xml".alias = serversXml;
               "= /crossdomain.xml".alias = crossdomain;
             }
-            // lib.listToAttrs (map (lang: lib.nameValuePair "= /${lang}/" {alias = playIndex lang;}) ["en" "es" "pt" "fr"]);
+            // lib.listToAttrs (map (lang: lib.nameValuePair "= /${lang}/" {alias = playIndex lang;}) ["en" "es" "pt" "fr"])
+            # The routes wand's nginx template sends to dash. nginx takes the first
+            # matching regex, so the ones with a trailing token must sort first.
+            // lib.optionalAttrs cfg.dash.enable {
+              "~ ^/(.*)/penguin/create" = toDash "/create/vanilla/$1";
+              "/penguin/create" = toDash "/create/vanilla/en";
+              "~ ^/(.*)/penguin/activate/(.*)" = toDash "/activate/vanilla/$1/$2" // {priority = 900;};
+              "~ ^/(.*)/penguin/activate" = toDash "/activate/vanilla/$1";
+              "/penguin/activate" = toDash "/activate/vanilla/en";
+              "~ ^/(.*)/penguin/forgot-password/(.*)" = toDash "/password/$1/$2" // {priority = 900;};
+              "~ ^/(.*)/penguin/forgot-password" = toDash "/password/$1";
+              "/penguin/forgot-password" = toDash "/password/en";
+              "~ ^/avatar/(.*)/cp$" = toDash "/avatar/$1$is_args$args";
+              "~ ^/(.*)/web-service/snfgenerator/session$" = toDash "/session$is_args$args";
+              "/api/v0.2/xxx/game/get/world-name-service/start_world_request" = toDash "/swrequest";
+              "/manager" = toDash "/manager";
+            };
         };
 
         houdini-media = {
@@ -367,11 +482,15 @@ in {
             }
           ];
           root = "${web.mediaDir}/media";
-          locations = {
-            "= /play/web_service/environment_data.xml".alias = environmentData;
-            "= /play/servers.xml".alias = serversXml;
-            "= /crossdomain.xml".alias = crossdomain;
-          };
+          locations =
+            {
+              "= /play/web_service/environment_data.xml".alias = environmentData;
+              "= /play/servers.xml".alias = serversXml;
+              "= /crossdomain.xml".alias = crossdomain;
+            }
+            // lib.optionalAttrs cfg.dash.enable {
+              "/social/autocomplete/v2/search/suggestions" = toDash "/autocomplete";
+            };
         };
       };
     };

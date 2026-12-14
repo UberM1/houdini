@@ -1,0 +1,47 @@
+diff --color -ru orig/sanic_session/base.py sanic_session-0.8.0/sanic_session/base.py
+--- a/sanic_session/base.py	2026-12-14 11:07:24
++++ b/sanic_session/base.py	2026-12-14 11:07:24
+@@ -38,13 +38,8 @@
+         self.secure = secure
+ 
+     def _delete_cookie(self, request, response):
+-        req = get_request_container(request)
+-        response.cookies[self.cookie_name] = req[self.session_name].sid
++        response.delete_cookie(self.cookie_name, domain=self.domain)
+ 
+-        # We set expires/max-age even for session cookies to force expiration
+-        response.cookies[self.cookie_name]["expires"] = datetime.datetime.utcnow()
+-        response.cookies[self.cookie_name]["max-age"] = 0
+-
+     @staticmethod
+     def _calculate_expires(expiry):
+         expires = time.time() + expiry
+@@ -52,22 +47,14 @@
+ 
+     def _set_cookie_props(self, request, response):
+         req = get_request_container(request)
+-        response.cookies[self.cookie_name] = req[self.session_name].sid
+-        response.cookies[self.cookie_name]["httponly"] = self.httponly
+-
+-        # Set expires and max-age unless we are using session cookies
++        # Sanic 23 replaced item assignment with add_cookie, which defaults to
++        # secure=True: pass ours, or plain-HTTP installs never get the cookie back.
++        kwargs = dict(httponly=self.httponly, secure=bool(self.secure), domain=self.domain)
+         if not self.sessioncookie:
+-            response.cookies[self.cookie_name]["expires"] = self._calculate_expires(self.expiry)
+-            response.cookies[self.cookie_name]["max-age"] = self.expiry
+-
+-        if self.domain:
+-            response.cookies[self.cookie_name]["domain"] = self.domain
+-
++            kwargs.update(expires=self._calculate_expires(self.expiry), max_age=self.expiry)
+         if self.samesite is not None:
+-            response.cookies[self.cookie_name]["samesite"] = self.samesite
+-
+-        if self.secure:
+-            response.cookies[self.cookie_name]["secure"] = True
++            kwargs.update(samesite=self.samesite)
++        response.add_cookie(self.cookie_name, req[self.session_name].sid, **kwargs)
+ 
+     @abc.abstractmethod
+     async def _get_value(self, prefix: str, sid: str):

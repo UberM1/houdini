@@ -10,6 +10,12 @@
       flake = false;
     };
 
+    # Our dash fork: the sign-up, avatar and password web services.
+    dash = {
+      url = "github:UberM1/dash/nix";
+      flake = false;
+    };
+
     # The AS3 client's game assets. An input rather than a submodule, so the
     # store keeps one copy per assets revision, not one per commit here.
     vanilla-media = {
@@ -22,6 +28,7 @@
     self,
     nixpkgs,
     wand,
+    dash,
     vanilla-media,
   }: let
     systems = ["x86_64-linux" "aarch64-linux" "aarch64-darwin" "x86_64-darwin"];
@@ -30,9 +37,13 @@
     packages = forAll (pkgs: {
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.houdini;
       houdini = pkgs.callPackage ./nix/package.nix {};
+      dash = pkgs.callPackage ./nix/dash.nix {src = dash;};
     });
 
-    nixosModules.default = import ./nix/module.nix {inherit wand vanilla-media;};
+    nixosModules.default = import ./nix/module.nix {
+      inherit wand vanilla-media;
+      dashSrc = dash;
+    };
 
     formatter = forAll (pkgs: pkgs.alejandra);
   };
