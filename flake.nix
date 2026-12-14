@@ -38,6 +38,7 @@
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.houdini;
       houdini = pkgs.callPackage ./nix/package.nix {};
       dash = pkgs.callPackage ./nix/dash.nix {src = dash;};
+      ruffle-web = pkgs.callPackage ./nix/ruffle.nix {};
     });
 
     nixosModules.default = import ./nix/module.nix {

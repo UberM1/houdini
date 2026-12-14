@@ -105,16 +105,48 @@
   playUrl = "http://${cfg.publicAddress}:${toString web.playPort}";
   mediaUrl = "http://${cfg.publicAddress}:${toString web.mediaPort}";
 
+  # Ruffle can't open TCP sockets from a browser, so each game socket gets a
+  # websockify bridge on loopback, reached through the play vhost at /ws/<name>.
+  inherit (web) ruffle;
+  bridges =
+    {login = cfg.login.port;}
+    // lib.mapAttrs (_: w: w.port) cfg.worlds;
+  bridgePort = port: port + ruffle.bridgePortOffset;
+  rufflePlayer = builtins.toJSON {
+    socketProxy =
+      lib.mapAttrsToList (name: port: {
+        host = cfg.publicAddress;
+        inherit port;
+        proxyUrl = "ws://${cfg.publicAddress}:${toString web.playPort}/ws/${name}";
+      })
+      bridges;
+    autoplay = "on";
+    unmuteOverlay = "hidden";
+  };
+  ruffleTags = ''
+    <script>window.RufflePlayer = window.RufflePlayer || {}; window.RufflePlayer.config = ${rufflePlayer};</script>
+    <script src="/ruffle/ruffle.js"></script>
+  '';
+
   # wand's templates are dockerize/Go templates; these are the only fields the
   # vanilla ones use.
-  render = name: path:
-    pkgs.writeText name (lib.replaceStrings
-      ["{{ .Env.WEB_VANILLA_MEDIA }}" "{{ .Env.WEB_VANILLA_PLAY }}" "{{ (parseUrl .Env.WEB_VANILLA_PLAY).Host }}"]
-      [mediaUrl playUrl "${cfg.publicAddress}:${toString web.playPort}"]
-      (builtins.readFile path));
+  # Plain string work on the templates, so evaluation never has to build anything.
+  renderText = path:
+    lib.replaceStrings
+    ["{{ .Env.WEB_VANILLA_MEDIA }}" "{{ .Env.WEB_VANILLA_PLAY }}" "{{ (parseUrl .Env.WEB_VANILLA_PLAY).Host }}"]
+    [mediaUrl playUrl "${cfg.publicAddress}:${toString web.playPort}"]
+    (builtins.readFile path);
+  render = name: path: pkgs.writeText name (renderText path);
 
   tpl = "${wand}/templates/vanilla-media";
-  playIndex = lang: render "index-${lang}.html" "${tpl}/play/${lib.optionalString (lang != "en") "${lang}/"}index.html.template";
+  playIndex = lang: let
+    page = renderText "${tpl}/play/${lib.optionalString (lang != "en") "${lang}/"}index.html.template";
+  in
+    pkgs.writeText "index-${lang}.html" (
+      if ruffle.enable
+      then lib.replaceStrings ["</head>"] ["${ruffleTags}</head>"] page
+      else page
+    );
   environmentData = render "environment_data.xml" "${tpl}/media/play/web_service/environment_data.xml.template";
 
   # dash reads a Python config module. No secrets in it: Postgres is peer
@@ -303,6 +335,22 @@ in {
         type = types.port;
         default = 8091;
       };
+
+      ruffle = {
+        enable =
+          mkEnableOption "Ruffle on the play page, so browsers without Flash can play"
+          // {default = true;};
+        package = mkOption {
+          type = types.package;
+          default = pkgs.callPackage ./ruffle.nix {};
+          defaultText = lib.literalExpression "pkgs.callPackage ./ruffle.nix {}";
+        };
+        bridgePortOffset = mkOption {
+          type = types.int;
+          default = 10000;
+          description = "Each game port's websockify bridge listens on loopback at port + this.";
+        };
+      };
     };
 
     dash = {
@@ -338,6 +386,10 @@ in {
       {
         assertion = cfg.worlds != {};
         message = "services.houdini.worlds must define at least one world.";
+      }
+      {
+        assertion = lib.all (p: bridgePort p <= 65535) (lib.attrValues bridges);
+        message = "services.houdini.web.ruffle.bridgePortOffset pushes a bridge past port 65535.";
       }
       {
         assertion = cfg.dash.enable -> web.enable;
@@ -408,6 +460,24 @@ in {
           };
         });
       }
+      // lib.optionalAttrs (web.enable && ruffle.enable) (lib.mapAttrs' (name: port:
+        lib.nameValuePair "houdini-ws-${name}" {
+          description = "WebSocket bridge to Houdini ${name} for Ruffle";
+          wantedBy = ["multi-user.target"];
+          after = ["network.target"];
+          serviceConfig = {
+            ExecStart = "${lib.getExe pkgs.python3Packages.websockify} 127.0.0.1:${toString (bridgePort port)} 127.0.0.1:${toString port}";
+            DynamicUser = true;
+            Restart = "on-failure";
+            RestartSec = 5;
+            NoNewPrivileges = true;
+            ProtectSystem = "strict";
+            ProtectHome = true;
+            PrivateTmp = true;
+            PrivateDevices = true;
+          };
+        })
+      bridges)
       // lib.mapAttrs' (name: w: let
         unit = serverUnit "Houdini world ${w.displayName}" [
           "world"
@@ -471,7 +541,18 @@ in {
               "~ ^/(.*)/web-service/snfgenerator/session$" = toDash "/session$is_args$args";
               "/api/v0.2/xxx/game/get/world-name-service/start_world_request" = toDash "/swrequest";
               "/manager" = toDash "/manager";
-            };
+            }
+            // lib.optionalAttrs ruffle.enable ({
+                "/ruffle/".alias = "${ruffle.package}/";
+              }
+              // lib.mapAttrs' (name: port:
+                lib.nameValuePair "= /ws/${name}" {
+                  proxyPass = "http://127.0.0.1:${toString (bridgePort port)}";
+                  proxyWebsockets = true;
+                  # A game session is one long-lived socket.
+                  extraConfig = "proxy_read_timeout 1d;";
+                })
+              bridges);
         };
 
         houdini-media = {
@@ -486,6 +567,8 @@ in {
             }
           ];
           root = "${web.mediaDir}/media";
+          # Ruffle fetches SWFs with fetch(), which needs CORS; Flash itself didn't.
+          extraConfig = lib.optionalString ruffle.enable "add_header Access-Control-Allow-Origin * always;";
           locations =
             {
               "= /play/web_service/environment_data.xml".alias = environmentData;
