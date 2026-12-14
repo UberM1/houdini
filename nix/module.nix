@@ -447,11 +447,15 @@ in {
           root = "${web.mediaDir}/play";
           locations =
             {
-              "= /".alias = playIndex "en";
+              # Internal rewrites: alias on a URI ending in / gets index.html appended.
+              "= /".extraConfig = "rewrite ^ /en/index.html last;";
               "= /servers.xml".alias = serversXml;
               "= /crossdomain.xml".alias = crossdomain;
             }
-            // lib.listToAttrs (map (lang: lib.nameValuePair "= /${lang}/" {alias = playIndex lang;}) ["en" "es" "pt" "fr"])
+            // lib.mergeAttrsList (map (lang: {
+              "= /${lang}/".extraConfig = "rewrite ^ /${lang}/index.html last;";
+              "= /${lang}/index.html".alias = playIndex lang;
+            }) ["en" "es" "pt" "fr"])
             # The routes wand's nginx template sends to dash. nginx takes the first
             # matching regex, so the ones with a trailing token must sort first.
             // lib.optionalAttrs cfg.dash.enable {
