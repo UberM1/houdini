@@ -1,0 +1,44 @@
+{
+  "nodes": {
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1796961681,
+        "narHash": "sha256-qKfKNbrQdLlr6oLhAnLBy0DauTxLahtUDAolnDLX+2s=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "d80303f81960ce9fb2a936d5346dc2d84b847b6f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.05",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "nixpkgs": "nixpkgs",
+        "wand": "wand"
+      }
+    },
+    "wand": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796997456,
+        "narHash": "sha256-OfGyAwcTtxUZL9RKjF3MpcUQ0eSTSdEr29psFDbxNPA=",
+        "owner": "solero",
+        "repo": "wand",
+        "rev": "81271449130bfb13d9f326100cce7889c99d4617",
+        "type": "github"
+      },
+      "original": {
+        "owner": "solero",
+        "repo": "wand",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

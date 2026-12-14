@@ -66,6 +66,9 @@ if __name__ == '__main__':
                                 dest='database_name',
                                 default='postgres',
                                 help='Postgresql database name')
+    database_group.add_argument('--database-url', action='store', dest='database_url', default=None,
+                                help='Full Postgresql URL; overrides the options above. Leave the host '
+                                     'out (postgresql://user@/db) to use PGHOST, e.g. a unix socket directory')
 
     redis_group = parser.add_argument_group('redis')
     redis_group.add_argument('-ra', '--redis-address', action='store',
@@ -125,6 +128,10 @@ if __name__ == '__main__':
 
     membership_group = parser.add_argument_group('membership')
     membership_group.add_argument('--expire-membership', action='store_true', help='Should membership expire?')
+
+    social_group = parser.add_argument_group('social')
+    social_group.add_argument('--auto-buddies', action='store_true',
+                              help='Make every penguin a buddy of every other penguin on login')
 
     args = parser.parse_args()
 

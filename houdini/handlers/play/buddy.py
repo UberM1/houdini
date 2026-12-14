@@ -2,6 +2,7 @@ from houdini import handlers
 from houdini.constants import ClientType
 from houdini.data.buddy import BuddyList, BuddyListCollection, BuddyRequest, BuddyRequestCollection, \
     CharacterBuddyCollection, CharacterCollection
+from houdini.data import db
 from houdini.data.penguin import Penguin
 from houdini.handlers import Priority, XMLPacket, XTPacket
 from houdini.handlers.play.navigation import handle_join_room
@@ -33,9 +34,39 @@ async def characters_load(server):
     server.logger.info(f'Loaded {len(server.characters)} characters')
 
 
+async def befriend_everyone(p):
+    """Small private servers: every penguin is everyone's buddy, no requests.
+
+    Mascots are left out: the client lists them through character buddies.
+    """
+    if p.character is not None:
+        return
+
+    online = [o for o in p.server.penguins_by_id.values()
+              if o.id != p.id and o.character is None and p.id not in o.buddies]
+
+    await db.status(db.text(
+        'INSERT INTO buddy_list (penguin_id, buddy_id) '
+        'SELECT :pid, id FROM penguin WHERE id <> :pid AND character IS NULL '
+        'ON CONFLICT DO NOTHING'), pid=p.id)
+    await db.status(db.text(
+        'INSERT INTO buddy_list (penguin_id, buddy_id) '
+        'SELECT id, :pid FROM penguin WHERE id <> :pid AND character IS NULL AND NOT (id = ANY(:online)) '
+        'ON CONFLICT DO NOTHING'), pid=p.id, online=[o.id for o in online])
+
+    # Penguins already in the world hold their buddy list in memory, so they
+    # are updated through it and told about the new buddy right away.
+    for other in online:
+        await other.buddies.insert(buddy_id=p.id)
+        await other.send_xt('ba', p.id, p.safe_name, 1)
+
+
 @handlers.handler(XMLPacket('login'), priority=Priority.Low)
 @handlers.allow_once
 async def load_buddy_inventory(p):
+    if p.server.config.auto_buddies:
+        await befriend_everyone(p)
+
     p.buddies = await BuddyListCollection.get_collection(p.id)
     p.buddy_requests = await BuddyRequestCollection.get_collection(p.id)
     p.character_buddies = await CharacterBuddyCollection.get_collection(p.id)

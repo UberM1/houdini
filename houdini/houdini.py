@@ -96,11 +96,9 @@ class Houdini:
         general_log_directory = os.path.dirname(general_log_file)
         errors_log_directory = os.path.dirname(errors_log_file)
 
-        if not os.path.exists(general_log_directory):
-            os.mkdir(general_log_directory)
-
-        if not os.path.exists(errors_log_directory):
-            os.mkdir(errors_log_directory)
+        # Login and world servers sharing a working directory start together.
+        os.makedirs(general_log_directory, exist_ok=True)
+        os.makedirs(errors_log_directory, exist_ok=True)
 
         self.logger = logging.getLogger('houdini')
         universal_handler = RotatingFileHandler(general_log_file,
@@ -127,7 +125,7 @@ class Houdini:
             self.config.port
         )
 
-        await self.db.set_bind('postgresql://{}:{}@{}/{}'.format(
+        await self.db.set_bind(self.config.database_url or 'postgresql://{}:{}@{}/{}'.format(
             self.config.database_username, self.config.database_password,
             self.config.database_address,
             self.config.database_name))
