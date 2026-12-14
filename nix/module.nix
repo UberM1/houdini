@@ -498,6 +498,11 @@ in {
               # The schema seeds a sample account with a published password.
               psql -h ${cfg.database.socketDir} -d ${cfg.database.name} -v ON_ERROR_STOP=1 -c "DELETE FROM penguin WHERE username = 'basil'"
             fi
+            # Upstream's coin check banned honest replays; the fork no longer issues
+            # these, so lift any left over (and the permaban a third one sets).
+            psql -h ${cfg.database.socketDir} -d ${cfg.database.name} -v ON_ERROR_STOP=1 \
+              -c "UPDATE penguin SET permaban = false WHERE id IN (SELECT penguin_id FROM ban WHERE comment = 'Coins overdose')" \
+              -c "DELETE FROM ban WHERE comment = 'Coins overdose'"
           '';
         };
 

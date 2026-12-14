@@ -9,7 +9,6 @@ from houdini.converters import OptionalConverter
 from houdini.data.game import PenguinGameData
 from houdini.data.room import Room
 from houdini.handlers import XTPacket
-from houdini.handlers.play.moderation import cheat_ban
 from houdini.handlers.play.navigation import handle_join_room
 
 default_score_games = {904, 905, 906, 912, 916, 917, 918, 919, 950, 952}
@@ -19,21 +18,18 @@ def determine_coins_earned(p, score):
     return score if p.room.id in default_score_games else score // 10
 
 
-async def determine_coins_overdose(p, coins):
+async def cap_game_coins(p, coins):
+    # Upstream banned here, even with no key at all, which is every replay that
+    # never leaves the game room. Friends get their coins capped instead.
     overdose_key = f'{p.id}.overdose'
-    last_overdose = await p.server.redis.get(overdose_key)
+    last_dose = await p.server.redis.get(overdose_key)
+    await p.server.redis.set(overdose_key, time.time())
 
-    if last_overdose is None:
-        return True
+    if last_dose is None:
+        return min(coins, p.server.config.max_coins_per_min)
 
-    minutes_since_last_dose = ((time.time() - float(last_overdose)) // 60) + 1
-    max_game_coins = p.server.config.max_coins_per_min * minutes_since_last_dose
-
-    if coins > max_game_coins:
-        return True
-
-    await p.server.redis.delete(overdose_key)
-    return False
+    minutes_since_last_dose = ((time.time() - float(last_dose)) // 60) + 1
+    return min(coins, int(p.server.config.max_coins_per_min * minutes_since_last_dose))
 
 
 @handlers.handler(XTPacket('j', 'jr'), before=handle_join_room)
@@ -90,8 +86,7 @@ async def handle_get_game_over(p, score: int):
         coins_earned = determine_coins_earned(p, score)
 
         if not is_card_jitsu:
-            if await determine_coins_overdose(p, coins_earned):
-                return await cheat_ban(p, p.id, comment="Coins overdose")
+            coins_earned = await cap_game_coins(p, coins_earned)
 
         stamp_info = "", 0, 0, 0
 
