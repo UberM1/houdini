@@ -19,7 +19,24 @@
     "root": {
       "inputs": {
         "nixpkgs": "nixpkgs",
+        "vanilla-media": "vanilla-media",
         "wand": "wand"
+      }
+    },
+    "vanilla-media": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1709987746,
+        "narHash": "sha256-NU3r6neNqLTUz4WG+QEm8MDmg//Rwn/iR/mJ+yfI2Uw=",
+        "ref": "refs/heads/master",
+        "rev": "e8666de19835faf61782358d52a3b41c9226a00a",
+        "revCount": 40,
+        "type": "git",
+        "url": "https://git.solero.me/solero/vanilla-media.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://git.solero.me/solero/vanilla-media.git"
       }
     },
     "wand": {

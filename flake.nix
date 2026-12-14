@@ -9,12 +9,20 @@
       url = "github:solero/wand";
       flake = false;
     };
+
+    # The AS3 client's game assets. An input rather than a submodule, so the
+    # store keeps one copy per assets revision, not one per commit here.
+    vanilla-media = {
+      url = "git+https://git.solero.me/solero/vanilla-media.git";
+      flake = false;
+    };
   };
 
   outputs = {
     self,
     nixpkgs,
     wand,
+    vanilla-media,
   }: let
     systems = ["x86_64-linux" "aarch64-linux" "aarch64-darwin" "x86_64-darwin"];
     forAll = f: nixpkgs.lib.genAttrs systems (s: f nixpkgs.legacyPackages.${s});
@@ -24,7 +32,7 @@
       houdini = pkgs.callPackage ./nix/package.nix {};
     });
 
-    nixosModules.default = import ./nix/module.nix {inherit wand;};
+    nixosModules.default = import ./nix/module.nix {inherit wand vanilla-media;};
 
     formatter = forAll (pkgs: pkgs.alejandra);
   };

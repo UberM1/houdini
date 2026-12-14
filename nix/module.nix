@@ -1,6 +1,9 @@
 # services.houdini: login server, world servers, their Postgres and Redis, and
 # optionally the AS3 ("vanilla") web client served by nginx.
-{wand}: {
+{
+  wand,
+  vanilla-media,
+}: {
   config,
   lib,
   pkgs,
@@ -222,11 +225,13 @@ in {
     web = {
       enable = mkEnableOption "the AS3 web client (play page and media) through nginx";
       mediaDir = mkOption {
-        type = types.str;
-        default = "/var/lib/houdini-media/vanilla-media";
+        type = types.either types.path types.str;
+        default = vanilla-media;
+        defaultText = lib.literalExpression "inputs.vanilla-media";
         description = ''
           Checkout of https://git.solero.me/solero/vanilla-media (play/ and media/).
-          Several GB of game assets, so it lives outside the store and is cloned by hand.
+          Defaults to the flake input, pinned by the lock; a string path serves a
+          checkout from outside the store instead.
         '';
       };
       playPort = mkOption {
@@ -370,8 +375,5 @@ in {
         };
       };
     };
-
-    # nginx reads the checkout; it is created by hand, so only the parent exists.
-    systemd.tmpfiles.rules = lib.optional web.enable "d /var/lib/houdini-media 0755 root root -";
   };
 }
