@@ -30,8 +30,9 @@ def hash_password(password):
 
 
 async def main(args):
-    if not 3 <= len(args.username) <= 12 or not args.username.isalnum():
-        sys.exit('username must be 3-12 letters or digits')
+    # The AS3 client refuses names under 4 characters at its login screen.
+    if not 4 <= len(args.username) <= 12 or not args.username.isalnum():
+        sys.exit('username must be 4-12 letters or digits')
 
     password = sys.stdin.readline().rstrip('\n') if not sys.stdin.isatty() else getpass.getpass()
     if len(password) < 4:

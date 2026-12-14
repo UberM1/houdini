@@ -29,6 +29,8 @@
       cfg.timezone
       "--default-client"
       cfg.defaultClient
+      "--address"
+      cfg.listenAddress
     ]
     ++ lib.optional cfg.expireMembership "--expire-membership"
     ++ lib.optional cfg.autoBuddies "--auto-buddies"
@@ -102,8 +104,34 @@
   '';
 
   inherit (cfg) web;
-  playUrl = "http://${cfg.publicAddress}:${toString web.playPort}";
-  mediaUrl = "http://${cfg.publicAddress}:${toString web.mediaPort}";
+  # With publicUrl everything shares one origin, media under /media: behind an
+  # SSO proxy a second origin would be fetched without the session cookie.
+  singleOrigin = web.publicUrl != null;
+  playUrl =
+    if singleOrigin
+    then lib.removeSuffix "/" web.publicUrl
+    else "http://${cfg.publicAddress}:${toString web.playPort}";
+  mediaUrl =
+    if singleOrigin
+    then "${playUrl}/media"
+    else "http://${cfg.publicAddress}:${toString web.mediaPort}";
+  wsUrl = lib.replaceStrings ["https://" "http://"] ["wss://" "ws://"] playUrl;
+  playHost = lib.head (lib.splitString "/" (lib.removePrefix "https://" (lib.removePrefix "http://" playUrl)));
+
+  listenOn = port: map (addr: {inherit addr port;}) web.listenAddresses;
+
+  # The media vhost's locations, mounted at / on its own port or at /media on
+  # the play vhost.
+  mediaLocations = prefix:
+    {
+      "= ${prefix}/play/web_service/environment_data.xml".alias = environmentData;
+      "= ${prefix}/play/servers.xml".alias = serversXml;
+      "= ${prefix}/crossdomain.xml".alias = crossdomain;
+    }
+    // lib.optionalAttrs (prefix != "") {"${prefix}/".alias = "${web.mediaDir}/media/";}
+    // lib.optionalAttrs cfg.dash.enable {
+      "${prefix}/social/autocomplete/v2/search/suggestions" = toDash "/autocomplete";
+    };
 
   # Ruffle can't open TCP sockets from a browser, so each game socket gets a
   # websockify bridge on loopback, reached through the play vhost at /ws/<name>.
@@ -117,7 +145,7 @@
       lib.mapAttrsToList (name: port: {
         host = cfg.publicAddress;
         inherit port;
-        proxyUrl = "ws://${cfg.publicAddress}:${toString web.playPort}/ws/${name}";
+        proxyUrl = "${wsUrl}/ws/${name}";
       })
       bridges;
     autoplay = "on";
@@ -134,7 +162,7 @@
   renderText = path:
     lib.replaceStrings
     ["{{ .Env.WEB_VANILLA_MEDIA }}" "{{ .Env.WEB_VANILLA_PLAY }}" "{{ (parseUrl .Env.WEB_VANILLA_PLAY).Host }}"]
-    [mediaUrl playUrl "${cfg.publicAddress}:${toString web.playPort}"]
+    [mediaUrl playUrl playHost]
     (builtins.readFile path);
   render = name: path: pkgs.writeText name (renderText path);
 
@@ -238,6 +266,12 @@ in {
       description = "Host clients use for the game sockets and the web client. Baked into servers.xml and the play page.";
     };
 
+    listenAddress = mkOption {
+      type = types.str;
+      default = "0.0.0.0";
+      description = "Where the login and world servers listen; 127.0.0.1 when only the Ruffle bridges reach them.";
+    };
+
     timezone = mkOption {
       type = types.str;
       default =
@@ -326,6 +360,21 @@ in {
           Defaults to the flake input, pinned by the lock; a string path serves a
           checkout from outside the store instead.
         '';
+      };
+      publicUrl = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "https://penguin.example.com";
+        description = ''
+          URL players open, when a reverse proxy fronts the play vhost. Media then
+          moves under /media on the same origin and the WebSockets follow the scheme.
+          Null serves play and media on their own ports of publicAddress.
+        '';
+      };
+      listenAddresses = mkOption {
+        type = types.listOf types.str;
+        default = ["0.0.0.0" "[::]"];
+        description = "nginx listen addresses for the play and media vhosts.";
       };
       playPort = mkOption {
         type = types.port;
@@ -504,17 +553,10 @@ in {
       enable = true;
       virtualHosts = {
         houdini-play = {
-          listen = [
-            {
-              addr = "0.0.0.0";
-              port = web.playPort;
-            }
-            {
-              addr = "[::]";
-              port = web.playPort;
-            }
-          ];
+          listen = listenOn web.playPort;
           root = "${web.mediaDir}/play";
+          # Ruffle fetches SWFs with fetch(), which needs CORS; Flash itself didn't.
+          extraConfig = lib.optionalString (ruffle.enable && singleOrigin) "add_header Access-Control-Allow-Origin * always;";
           locations =
             {
               # Internal rewrites: alias on a URI ending in / gets index.html appended.
@@ -552,32 +594,15 @@ in {
                   # A game session is one long-lived socket.
                   extraConfig = "proxy_read_timeout 1d;";
                 })
-              bridges);
+              bridges)
+            // lib.optionalAttrs singleOrigin (mediaLocations "/media");
         };
 
-        houdini-media = {
-          listen = [
-            {
-              addr = "0.0.0.0";
-              port = web.mediaPort;
-            }
-            {
-              addr = "[::]";
-              port = web.mediaPort;
-            }
-          ];
+        houdini-media = mkIf (!singleOrigin) {
+          listen = listenOn web.mediaPort;
           root = "${web.mediaDir}/media";
-          # Ruffle fetches SWFs with fetch(), which needs CORS; Flash itself didn't.
           extraConfig = lib.optionalString ruffle.enable "add_header Access-Control-Allow-Origin * always;";
-          locations =
-            {
-              "= /play/web_service/environment_data.xml".alias = environmentData;
-              "= /play/servers.xml".alias = serversXml;
-              "= /crossdomain.xml".alias = crossdomain;
-            }
-            // lib.optionalAttrs cfg.dash.enable {
-              "/social/autocomplete/v2/search/suggestions" = toDash "/autocomplete";
-            };
+          locations = mediaLocations "";
         };
       };
     };
