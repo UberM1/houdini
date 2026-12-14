@@ -140,14 +140,15 @@
     {login = cfg.login.port;}
     // lib.mapAttrs (_: w: w.port) cfg.worlds;
   bridgePort = port: port + ruffle.bridgePortOffset;
+  # global_crumbs.swf hardcodes the login server as 127.0.0.1 and sometimes
+  # wins over servers.xml, so that host is mapped to the same bridges too.
   rufflePlayer = builtins.toJSON {
-    socketProxy =
+    socketProxy = lib.concatMap (host:
       lib.mapAttrsToList (name: port: {
-        host = cfg.publicAddress;
-        inherit port;
+        inherit host port;
         proxyUrl = "${wsUrl}/ws/${name}";
       })
-      bridges;
+      bridges) (lib.unique [cfg.publicAddress "127.0.0.1"]);
     autoplay = "on";
     unmuteOverlay = "hidden";
   };
