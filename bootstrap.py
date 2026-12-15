@@ -133,6 +133,11 @@ if __name__ == '__main__':
     social_group.add_argument('--auto-buddies', action='store_true',
                               help='Make every penguin a buddy of every other penguin on login')
 
+    clock_group = parser.add_argument_group('clock')
+    clock_group.add_argument('--client-years-back', action='store', type=int, default=0,
+                             help='Tell clients it is this many years ago, so a party from that year '
+                                  'runs on its own calendar')
+
     args = parser.parse_args()
 
     args.port = args.port if args.port else 9875 if args.type == 'world' else 6112

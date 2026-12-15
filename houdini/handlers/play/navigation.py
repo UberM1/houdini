@@ -86,11 +86,20 @@ async def handle_join_server(p, penguin_id: int, login_key: str):
                     moderator_status, int(p.book_modified))
 
     current_time = int(time.time())
-    penguin_standard_time = current_time * 1000
 
     pst = pytz.timezone(p.server.config.timezone)
     dt = datetime.fromtimestamp(current_time, pst)
     server_time_offset = abs(int(dt.strftime('%z')) // 100)
+
+    # Party content unlocks by the date the client is told, and the media is a
+    # past year's. Only this clock moves; bans, memberships and logs keep real time.
+    years_back = p.server.config.client_years_back
+    if years_back:
+        try:
+            dt = dt.replace(year=dt.year - years_back)
+        except ValueError:  # 29 February of a year that had none
+            dt = dt.replace(year=dt.year - years_back, day=28)
+    penguin_standard_time = int(dt.timestamp()) * 1000
 
     if p.timer_active:
         minutes_until_timer_end = datetime.combine(datetime.today(), p.timer_end) - datetime.now()

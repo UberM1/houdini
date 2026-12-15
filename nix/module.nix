@@ -35,6 +35,7 @@
     ]
     ++ lib.optional cfg.expireMembership "--expire-membership"
     ++ lib.optional cfg.autoBuddies "--auto-buddies"
+    ++ lib.optionals (cfg.clientYearsBack != 0) ["--client-years-back" (toString cfg.clientYearsBack)]
     ++ cfg.extraArgs;
 
   serverUnit = description: args: {
@@ -324,6 +325,16 @@ in {
       type = types.bool;
       default = false;
       description = "Make every penguin a buddy of every other penguin when they log in.";
+    };
+
+    clientYearsBack = mkOption {
+      type = types.ints.unsigned;
+      default = 0;
+      example = 10;
+      description = ''
+        Tell clients the date is this many years ago. Party content unlocks by that
+        date, so this is what puts an overlaid party on its original calendar.
+      '';
     };
 
     extraArgs = mkOption {
