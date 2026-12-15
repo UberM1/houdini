@@ -129,7 +129,19 @@
       "= ${prefix}/play/servers.xml".alias = serversXml;
       "= ${prefix}/crossdomain.xml".alias = crossdomain;
     }
-    // lib.optionalAttrs (prefix != "") {"${prefix}/".alias = "${web.mediaDir}/media/";}
+    // lib.optionalAttrs (prefix != "" && web.overlayDir == null) {"${prefix}/".alias = "${web.mediaDir}/media/";}
+    # A file in the overlay shadows the pinned media; anything else falls
+    # through to it by an internal redirect, since try_files cannot alias.
+    // lib.optionalAttrs (prefix != "" && web.overlayDir != null) {
+      "${prefix}/" = {
+        root = web.overlayDir;
+        tryFiles = "$uri /stock-media$uri";
+      };
+      "/stock-media${prefix}/" = {
+        alias = "${web.mediaDir}/media/";
+        extraConfig = "internal;";
+      };
+    }
     // lib.optionalAttrs cfg.dash.enable {
       "${prefix}/social/autocomplete/v2/search/suggestions" = toDash "/autocomplete";
     };
@@ -169,15 +181,28 @@
     (builtins.readFile path);
   render = name: path: pkgs.writeText name (renderText path);
 
+  # The page's menus link to Disney's Club Penguin sites, which no longer
+  # exist; both spellings (plain and JSON-escaped) are pointed at this one.
+  ownLinks = let
+    host = ''(www\.|secured\.|play\.)?clubpenguin(island)?\.com'';
+  in
+    pkgs.writeText "own-links.sed" ''
+      s#https?:\\/\\/${host}(\\/[A-Za-z0-9_.?=&-]*)*#${lib.replaceStrings ["/"] [''\\/''] playUrl}\\/#g
+      s#https?://${host}[^"'< ]*#${playUrl}/#g
+    '';
+
   tpl = "${wand}/templates/vanilla-media";
   playIndex = lang: let
     page = renderText "${tpl}/play/${lib.optionalString (lang != "en") "${lang}/"}index.html.template";
-  in
-    pkgs.writeText "index-${lang}.html" (
+    withRuffle =
       if ruffle.enable
       then lib.replaceStrings ["</head>"] ["${ruffleTags}</head>"] page
-      else page
-    );
+      else page;
+  in
+    pkgs.runCommand "index-${lang}.html" {
+      text = withRuffle;
+      passAsFile = ["text"];
+    } ''sed -E -f ${ownLinks} "$textPath" > $out'';
   environmentData = render "environment_data.xml" "${tpl}/media/play/web_service/environment_data.xml.template";
 
   # dash reads a Python config module. No secrets in it: Postgres is peer
@@ -364,6 +389,17 @@ in {
           checkout from outside the store instead.
         '';
       };
+      overlayDir = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "/var/lib/club-penguin-overlay";
+        description = ''
+          Directory outside the store whose files shadow the media, laid out like
+          the URL: `<overlayDir>/media/play/...`. A party is a set of replaced SWFs
+          and JSON, so dropping them here turns it on and emptying it turns it off,
+          with no rebuild. Needs publicUrl.
+        '';
+      };
       publicUrl = mkOption {
         type = types.nullOr types.str;
         default = null;
@@ -455,6 +491,10 @@ in {
       {
         assertion = lib.all (p: bridgePort p <= 65535) (lib.attrValues bridges);
         message = "services.houdini.web.ruffle.bridgePortOffset pushes a bridge past port 65535.";
+      }
+      {
+        assertion = web.overlayDir != null -> singleOrigin;
+        message = "services.houdini.web.overlayDir is only wired into the single-origin vhost; set web.publicUrl too.";
       }
       {
         assertion = cfg.snow.enable -> cfg.dash.enable;
