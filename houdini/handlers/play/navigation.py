@@ -83,6 +83,11 @@ async def handle_join_server(p, penguin_id: int, login_key: str):
     await p.send_xt('js', int(p.agent_status), int(0),
                     moderator_status, int(p.book_modified))
 
+    # The client's party module only starts once it hears this; without it no
+    # party asks for its cookie or settings. Sent only when one is configured.
+    if p.server.config.party_start is not None:
+        await p.send_xt('activefeatures')
+
     # Only this clock can run in a past year; bans, memberships and logs keep real time.
     dt = client_now(p.server.config)
     server_time_offset = abs(int(dt.strftime('%z')) // 100)
