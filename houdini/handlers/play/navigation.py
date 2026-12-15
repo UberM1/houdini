@@ -1,11 +1,9 @@
 import hashlib
 import random
-import time
 from datetime import date, datetime
 
-import pytz
-
 from houdini import handlers
+from houdini.clock import client_now
 from houdini.constants import ClientType, StatusField
 from houdini.data import db
 from houdini.data.penguin import Login, Penguin
@@ -85,20 +83,9 @@ async def handle_join_server(p, penguin_id: int, login_key: str):
     await p.send_xt('js', int(p.agent_status), int(0),
                     moderator_status, int(p.book_modified))
 
-    current_time = int(time.time())
-
-    pst = pytz.timezone(p.server.config.timezone)
-    dt = datetime.fromtimestamp(current_time, pst)
+    # Only this clock can run in a past year; bans, memberships and logs keep real time.
+    dt = client_now(p.server.config)
     server_time_offset = abs(int(dt.strftime('%z')) // 100)
-
-    # Party content unlocks by the date the client is told, and the media is a
-    # past year's. Only this clock moves; bans, memberships and logs keep real time.
-    years_back = p.server.config.client_years_back
-    if years_back:
-        try:
-            dt = dt.replace(year=dt.year - years_back)
-        except ValueError:  # 29 February of a year that had none
-            dt = dt.replace(year=dt.year - years_back, day=28)
     penguin_standard_time = int(dt.timestamp()) * 1000
 
     if p.timer_active:

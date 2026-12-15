@@ -36,6 +36,7 @@
     ++ lib.optional cfg.expireMembership "--expire-membership"
     ++ lib.optional cfg.autoBuddies "--auto-buddies"
     ++ lib.optionals (cfg.clientYearsBack != 0) ["--client-years-back" (toString cfg.clientYearsBack)]
+    ++ lib.optionals (cfg.party.start != null) ["--party-start" cfg.party.start "--party-days" (toString cfg.party.days)]
     ++ cfg.extraArgs;
 
   serverUnit = description: args: {
@@ -335,6 +336,24 @@ in {
         Tell clients the date is this many years ago. Party content unlocks by that
         date, so this is what puts an overlaid party on its original calendar.
       '';
+    };
+
+    party = {
+      start = mkOption {
+        type = types.nullOr (types.strMatching "[0-9]{4}-[0-9]{2}-[0-9]{2}");
+        default = null;
+        example = "2016-11-30";
+        description = ''
+          First day of the party whose media is being served, in the date clients are
+          told. The 2015-on parties take their current day from the server and unlock
+          by it; null sends them nothing, which leaves every day unlocked.
+        '';
+      };
+      days = mkOption {
+        type = types.ints.unsigned;
+        default = 0;
+        description = "Length of that party in days.";
+      };
     };
 
     extraArgs = mkOption {

@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import logging
+from datetime import date
 
 from houdini.constants import ClientType, ConflictResolution, Language
 from houdini.houdini import Houdini
@@ -137,6 +138,13 @@ if __name__ == '__main__':
     clock_group.add_argument('--client-years-back', action='store', type=int, default=0,
                              help='Tell clients it is this many years ago, so a party from that year '
                                   'runs on its own calendar')
+
+    party_group = parser.add_argument_group('party')
+    party_group.add_argument('--party-start', action='store', type=date.fromisoformat, default=None,
+                             help='First day of the running party, in the date clients are told '
+                                  '(YYYY-MM-DD); enables the party settings they wait for')
+    party_group.add_argument('--party-days', action='store', type=int, default=0,
+                             help='Length of the running party in days')
 
     args = parser.parse_args()
 
