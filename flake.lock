@@ -37,8 +37,25 @@
       "inputs": {
         "dash": "dash",
         "nixpkgs": "nixpkgs",
+        "snowflake": "snowflake",
         "vanilla-media": "vanilla-media",
         "wand": "wand"
+      }
+    },
+    "snowflake": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797254149,
+        "narHash": "sha256-y+Ju5i6ccg+16boD0LZqCAWwYUhQBLONyHqdQS2aFZs=",
+        "owner": "Lekuruu",
+        "repo": "snowflake",
+        "rev": "1bbf0fc321265bf2aeaa35c68e0cb1a342d69b51",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Lekuruu",
+        "repo": "snowflake",
+        "type": "github"
       }
     },
     "vanilla-media": {

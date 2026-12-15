@@ -22,6 +22,12 @@
       url = "git+https://git.solero.me/solero/vanilla-media.git";
       flake = false;
     };
+
+    # Card-Jitsu Snow's game server; wand runs it next to Houdini as well.
+    snowflake = {
+      url = "github:Lekuruu/snowflake";
+      flake = false;
+    };
   };
 
   outputs = {
@@ -30,6 +36,7 @@
     wand,
     dash,
     vanilla-media,
+    snowflake,
   }: let
     systems = ["x86_64-linux" "aarch64-linux" "aarch64-darwin" "x86_64-darwin"];
     forAll = f: nixpkgs.lib.genAttrs systems (s: f nixpkgs.legacyPackages.${s});
@@ -39,11 +46,13 @@
       houdini = pkgs.callPackage ./nix/package.nix {};
       dash = pkgs.callPackage ./nix/dash.nix {src = dash;};
       ruffle-web = pkgs.callPackage ./nix/ruffle.nix {};
+      snowflake = pkgs.callPackage ./nix/snowflake.nix {src = snowflake;};
     });
 
     nixosModules.default = import ./nix/module.nix {
       inherit wand vanilla-media;
       dashSrc = dash;
+      snowflakeSrc = snowflake;
     };
 
     formatter = forAll (pkgs: pkgs.alejandra);

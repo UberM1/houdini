@@ -3,6 +3,7 @@
 {
   wand,
   dashSrc,
+  snowflakeSrc,
   vanilla-media,
 }: {
   config,
@@ -138,7 +139,8 @@
   inherit (web) ruffle;
   bridges =
     {login = cfg.login.port;}
-    // lib.mapAttrs (_: w: w.port) cfg.worlds;
+    // lib.mapAttrs (_: w: w.port) cfg.worlds
+    // lib.optionalAttrs cfg.snow.enable {snow = cfg.snow.port;};
   bridgePort = port: port + ruffle.bridgePortOffset;
   # global_crumbs.swf hardcodes the login server as 127.0.0.1 and sometimes
   # wins over servers.xml, so that host is mapped to the same bridges too.
@@ -220,7 +222,7 @@
     LOGIN_FAILURE_TIMER = 3600
     LOGIN_FAILURE_LIMIT = 5
     CJS_HOST = '${cfg.publicAddress}'
-    CJS_PORT = 7002
+    CJS_PORT = ${toString cfg.snow.port}
   '';
 
   # dash reads everything relative to its working directory, avatar items
@@ -429,6 +431,19 @@ in {
         default = 5;
       };
     };
+
+    snow = {
+      enable = mkEnableOption "Card-Jitsu Snow through Snowflake; dash tells the client where it is, so it needs dash.enable";
+      package = mkOption {
+        type = types.package;
+        default = pkgs.callPackage ./snowflake.nix {src = snowflakeSrc;};
+        defaultText = lib.literalExpression "pkgs.callPackage ./snowflake.nix {src = inputs.snowflake;}";
+      };
+      port = mkOption {
+        type = types.port;
+        default = 7002;
+      };
+    };
   };
 
   config = mkIf cfg.enable {
@@ -440,6 +455,10 @@ in {
       {
         assertion = lib.all (p: bridgePort p <= 65535) (lib.attrValues bridges);
         message = "services.houdini.web.ruffle.bridgePortOffset pushes a bridge past port 65535.";
+      }
+      {
+        assertion = cfg.snow.enable -> cfg.dash.enable;
+        message = "services.houdini.snow is announced to the client by dash; enable services.houdini.dash too.";
       }
       {
         assertion = cfg.dash.enable -> web.enable;
@@ -507,6 +526,22 @@ in {
         };
 
         houdini-login = serverUnit "Houdini login server" ["login" "--port" (toString cfg.login.port)];
+
+        houdini-snow = mkIf cfg.snow.enable (lib.recursiveUpdate (serverUnit "Snowflake, the Card-Jitsu Snow server" []) {
+          # Empty host and password: peer auth over the socket PGHOST names.
+          environment = {
+            LISTEN_ADDRESS = cfg.listenAddress;
+            PORT = toString cfg.snow.port;
+            POSTGRES_HOST = "";
+            POSTGRES_USER = cfg.database.user;
+            POSTGRES_PASSWORD = "";
+            POSTGRES_DBNAME = cfg.database.name;
+            REDIS_HOST = cfg.redis.address;
+            REDIS_PORT = toString cfg.redis.port;
+            MEDIA_LOCATION = mediaUrl;
+          };
+          serviceConfig.ExecStart = lib.getExe cfg.snow.package;
+        });
 
         houdini-dash = mkIf cfg.dash.enable (lib.recursiveUpdate (serverUnit "Houdini dash web services" []) {
           serviceConfig = {
@@ -601,7 +636,9 @@ in {
                   extraConfig = "proxy_read_timeout 1d;";
                 })
               bridges)
-            // lib.optionalAttrs singleOrigin (mediaLocations "/media");
+            // lib.optionalAttrs singleOrigin (mediaLocations "/media")
+            # Snowflake hands the client its asset root as host + /game, path dropped.
+            // lib.optionalAttrs (singleOrigin && cfg.snow.enable) {"/game/".alias = "${web.mediaDir}/media/game/";};
         };
 
         houdini-media = mkIf (!singleOrigin) {
