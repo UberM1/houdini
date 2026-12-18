@@ -57,6 +57,14 @@ SnowRewards = {
     24: 5227  # Water Hammer
 }
 
+async def record_redemption(p: Penguin, code: RedemptionCode):
+    # A reusable code is redeemed again by the same penguin, and the row is the key.
+    redeemed = await PenguinRedemptionCode.query.where((PenguinRedemptionCode.code_id == code.id) &
+                                                       (PenguinRedemptionCode.penguin_id == p.id)).gino.scalar()
+    if not redeemed:
+        await PenguinRedemptionCode.create(penguin_id=p.id, code_id=code.id)
+
+
 # Importing from houdini.handlers.games.ninja does not work due to room stamp groups
 async def ninja_rank_up(p: Penguin, ranks: int = 1) -> bool:
         """
@@ -183,7 +191,7 @@ async def handle_code_legacy(p, redemption_code: str):
                 awards.append(str(award.item_id))
                 await p.add_inventory(p.server.items[award.item_id], notify=False, cost=0)
 
-    await PenguinRedemptionCode.create(penguin_id=p.id, code_id=code.id)
+    await record_redemption(p, code)
     await p.update(coins=p.coins + code.coins).apply()
     return await p.send_xt('rsc', code.type, ','.join(map(str, awards)), code.coins)
 
@@ -217,7 +225,7 @@ async def handle_code_vanilla(p, redemption_code: str):
 
     penguin_redeemed = await PenguinRedemptionCode.query.where((PenguinRedemptionCode.code_id == code.id) &
                                                                (PenguinRedemptionCode.penguin_id == p.id)).gino.scalar()
-    if penguin_redeemed:
+    if penguin_redeemed and not p.server.config.reusable_codes:
         return await p.send_error(721)
 
     if code.expires is not None and code.expires < datetime.now():
@@ -322,7 +330,7 @@ async def handle_code_vanilla(p, redemption_code: str):
                 awards.append(f'f{item.id}')
                 await p.add_furniture(item, notify=False, cost=0)
 
-        await PenguinRedemptionCode.create(penguin_id=p.id, code_id=code.id)
+        await record_redemption(p, code)
 
         return await p.send_xt('rsc', 'INNOCENT', ','.join(map(str, awards)),
                                len(innocent_redeemed) + len(choices),
@@ -361,7 +369,7 @@ async def handle_code_vanilla(p, redemption_code: str):
                 awards.append(f'pi{award.puffle_item_id}')
                 await p.add_puffle_item(p.server.puffle_items[award.puffle_item_id], notify=False, cost=0)
 
-    await PenguinRedemptionCode.create(penguin_id=p.id, code_id=code.id)
+    await record_redemption(p, code)
     await p.update(coins=p.coins + code.coins).apply()
     return await p.send_xt('rsc', code.type, ','.join(map(str, awards)), code.coins or '')
 
@@ -405,7 +413,7 @@ async def handle_golden_choice(p, redemption_code: str, choice: int):
     for card in cards:
         await p.add_card(p.server.cards[card.card_id])
 
-    await PenguinRedemptionCode.create(penguin_id=p.id, code_id=code.id)
+    await record_redemption(p, code)
 
 
 @handlers.handler(XTPacket('rscrt', ext='red'), pre_login=True)
@@ -436,7 +444,7 @@ async def handle_send_cart(p, redemption_code: str, choice: str):
             awards.append(choice)
             await p.add_inventory(p.server.items[int(choice)], notify=False, cost=0)
 
-    await PenguinRedemptionCode.create(penguin_id=p.id, code_id=code.id)
+    await record_redemption(p, code)
 
     await p.update(coins=p.coins + coins).apply()
     await p.send_xt('rscrt', ','.join(awards), coins or '')

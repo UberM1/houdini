@@ -35,6 +35,7 @@
     ]
     ++ lib.optional cfg.expireMembership "--expire-membership"
     ++ lib.optional cfg.autoBuddies "--auto-buddies"
+    ++ lib.optional cfg.reusableCodes "--reusable-codes"
     ++ lib.optionals (cfg.clientYearsBack != 0) ["--client-years-back" (toString cfg.clientYearsBack)]
     ++ lib.optionals (cfg.party.start != null) ["--party-start" cfg.party.start "--party-days" (toString cfg.party.days)]
     ++ cfg.extraArgs;
@@ -326,6 +327,12 @@ in {
       type = types.bool;
       default = false;
       description = "Make every penguin a buddy of every other penguin when they log in.";
+    };
+
+    reusableCodes = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Let a penguin redeem the same unlock code any number of times.";
     };
 
     clientYearsBack = mkOption {

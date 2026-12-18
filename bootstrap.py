@@ -134,6 +134,10 @@ if __name__ == '__main__':
     social_group.add_argument('--auto-buddies', action='store_true',
                               help='Make every penguin a buddy of every other penguin on login')
 
+    redemption_group = parser.add_argument_group('redemption')
+    redemption_group.add_argument('--reusable-codes', action='store_true',
+                                  help='Let a penguin redeem the same unlock code any number of times')
+
     clock_group = parser.add_argument_group('clock')
     clock_group.add_argument('--client-years-back', action='store', type=int, default=0,
                              help='Tell clients it is this many years ago, so a party from that year '
