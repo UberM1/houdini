@@ -124,6 +124,11 @@
 
   listenOn = port: map (addr: {inherit addr port;}) web.listenAddresses;
 
+  # Store files are all dated 1970, which browsers take as "never changes" and
+  # stop asking; a swapped SWF then only shows after a cache wipe. A location's
+  # add_header drops the server's, so the CORS one is repeated here.
+  revalidate = "add_header Cache-Control no-cache always; ${lib.optionalString ruffle.enable "add_header Access-Control-Allow-Origin * always;"}";
+
   # The media vhost's locations, mounted at / on its own port or at /media on
   # the play vhost.
   mediaLocations = prefix:
@@ -132,17 +137,23 @@
       "= ${prefix}/play/servers.xml".alias = serversXml;
       "= ${prefix}/crossdomain.xml".alias = crossdomain;
     }
-    // lib.optionalAttrs (prefix != "" && web.overlayDir == null) {"${prefix}/".alias = "${web.mediaDir}/media/";}
+    // lib.optionalAttrs (prefix != "" && web.overlayDir == null) {
+      "${prefix}/" = {
+        alias = "${web.mediaDir}/media/";
+        extraConfig = revalidate;
+      };
+    }
     # A file in the overlay shadows the pinned media; anything else falls
     # through to it by an internal redirect, since try_files cannot alias.
     // lib.optionalAttrs (prefix != "" && web.overlayDir != null) {
       "${prefix}/" = {
         root = web.overlayDir;
         tryFiles = "$uri /stock-media$uri";
+        extraConfig = revalidate;
       };
       "/stock-media${prefix}/" = {
         alias = "${web.mediaDir}/media/";
-        extraConfig = "internal;";
+        extraConfig = "internal; ${revalidate}";
       };
     }
     // lib.optionalAttrs cfg.dash.enable {
