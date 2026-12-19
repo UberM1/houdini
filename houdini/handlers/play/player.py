@@ -30,12 +30,19 @@ async def get_mascot_string(p, mascot_id: int):
         return string
 
 
+# Upstream gave a 60s client heartbeat 61s before the kick; through Ruffle a
+# throttled background tab misses that, so the client gets three intervals.
+HEARTBEAT_GRACE = 180
+
+
 async def server_heartbeat(server):
     while True:
-        timer = time.time()
         await asyncio.sleep(61)
-        for penguin in server.penguins_by_id.values():
-            if penguin.heartbeat < timer:
+        deadline = time.time() - HEARTBEAT_GRACE
+        for penguin in list(server.penguins_by_id.values()):
+            if penguin.heartbeat < deadline:
+                server.logger.info(f'{penguin.username} missed heartbeats for '
+                                   f'{int(time.time() - penguin.heartbeat)}s, closing')
                 await penguin.close()
 
 
@@ -148,7 +155,7 @@ async def setup_membership(p):
 
 
 @handlers.handler(XTPacket('u', 'h'))
-@handlers.cooldown(59)
+@handlers.cooldown(5)
 async def handle_heartbeat(p):
     p.heartbeat = time.time()
     await p.send_xt('h')
