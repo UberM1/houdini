@@ -16,6 +16,7 @@ from houdini.handlers.games.ninja.fire import CardJitsuFireLogic, FireMatLogic, 
 from houdini.handlers.games.ninja.water import CardJitsuWaterLogic, WaterSenseiLogic
 from houdini.handlers.games.sled import SledRacingLogic
 from houdini.handlers.games.treasure import TreasureHuntLogic
+from houdini.handlers.play import island
 from houdini.handlers.play.pet import get_my_player_puffles
 
 TableLogicMapping = {
@@ -76,6 +77,8 @@ async def handle_join_server(p, penguin_id: int, login_key: str):
     if login_key != p.login_key:
         return await p.close()
 
+    island.refresh(p.server)
+
     await p.send_xt('pgu', *get_my_player_puffles(p))
 
     moderator_status = 3 if p.character else 2 if p.stealth_moderator else 1 if p.moderator else 0
@@ -132,6 +135,9 @@ async def room_cooling(p):
 @handlers.handler(XTPacket('j', 'jr'))
 @handlers.cooldown(0.5, callback=room_cooling)
 async def handle_join_room(p, room: Room, x: int, y: int):
+    if room.id in p.server.rooms_off:
+        # The client was not told of this room; only a stale or doctored one asks for it.
+        return
     if p.is_legacy_client and room.tables:
         await p.send_xt('jr', room.id)
     p.x, p.y = x, y

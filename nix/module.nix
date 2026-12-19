@@ -38,6 +38,7 @@
     ++ lib.optional cfg.reusableCodes "--reusable-codes"
     ++ lib.optionals (cfg.clientYearsBack != 0) ["--client-years-back" (toString cfg.clientYearsBack)]
     ++ lib.optionals (cfg.party.start != null) ["--party-start" cfg.party.start "--party-days" (toString cfg.party.days)]
+    ++ lib.optionals (cfg.islandFile != null) ["--island-file" cfg.islandFile]
     ++ cfg.extraArgs;
 
   serverUnit = description: args: {
@@ -372,6 +373,18 @@ in {
         default = 0;
         description = "Length of that party in days.";
       };
+    };
+
+    islandFile = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "/var/lib/club-penguin-overlay/island.json";
+      description = ''
+        A JSON file, written by whatever builds the media being served, saying which
+        party runs and on what calendar, which rooms are off and which features are
+        off. Worlds re-read it when it changes, so switching needs no restart; while
+        it exists it takes the place of `party` and `clientYearsBack`.
+      '';
     };
 
     extraArgs = mkOption {

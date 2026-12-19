@@ -150,6 +150,12 @@ if __name__ == '__main__':
     party_group.add_argument('--party-days', action='store', type=int, default=0,
                              help='Length of the running party in days')
 
+    island_group = parser.add_argument_group('island')
+    island_group.add_argument('--island-file', action='store', default=None,
+                              help='JSON written by the media build: the party and its calendar, rooms that '
+                                   'are off, features that are off. Re-read when it changes; overrides '
+                                   '--party-start, --party-days and --client-years-back while it exists')
+
     args = parser.parse_args()
 
     args.port = args.port if args.port else 9875 if args.type == 'world' else 6112

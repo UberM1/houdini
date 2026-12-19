@@ -116,6 +116,9 @@ async def load_active_quests(p):
 @handlers.handler(XTPacket('j', 'js'), after=handle_join_server)
 @handlers.allow_once
 async def handle_quest_join_server(p):
+    if 'welcome-tutorial' in p.server.features_off:
+        # The welcome quests start from these two packets; a client sent neither shows none.
+        return
     p.server.cache.delete(f'quest.status.{p.id}')
 
     await load_active_quests(p)
