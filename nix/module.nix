@@ -180,7 +180,12 @@
     autoplay = "on";
     unmuteOverlay = "hidden";
   };
+  # Only the world sockets: login closes on purpose after each sign-in, and
+  # Card-Jitsu Snow's when a match ends.
+  worldSockets = builtins.toJSON (map (name: "/ws/${name}") (lib.attrNames cfg.worlds));
   ruffleTags = ''
+    <script>window.HOUDINI_WORLD_SOCKETS = ${worldSockets};</script>
+    <script>${builtins.readFile ./reconnect.js}</script>
     <script>window.RufflePlayer = window.RufflePlayer || {}; window.RufflePlayer.config = ${rufflePlayer};</script>
     <script src="/ruffle/ruffle.js"></script>
   '';
