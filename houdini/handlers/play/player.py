@@ -30,15 +30,12 @@ async def get_mascot_string(p, mascot_id: int):
         return string
 
 
-# Upstream gave a 60s client heartbeat 61s before the kick; through Ruffle a
-# throttled background tab misses that, so the client gets three intervals.
-HEARTBEAT_GRACE = 180
-
-
+# Upstream kicked 61s after a 60s client heartbeat; a throttled Ruffle tab or a
+# session ws-resume.py holds for a sleeping page misses that. See --heartbeat-grace.
 async def server_heartbeat(server):
     while True:
         await asyncio.sleep(61)
-        deadline = time.time() - HEARTBEAT_GRACE
+        deadline = time.time() - server.config.heartbeat_grace
         for penguin in list(server.penguins_by_id.values()):
             if penguin.heartbeat < deadline:
                 server.logger.info(f'{penguin.username} missed heartbeats for '

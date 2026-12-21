@@ -32,6 +32,8 @@
       cfg.defaultClient
       "--address"
       cfg.listenAddress
+      "--heartbeat-grace"
+      (toString cfg.resumeGrace)
     ]
     ++ lib.optional cfg.expireMembership "--expire-membership"
     ++ lib.optional cfg.autoBuddies "--auto-buddies"
@@ -169,6 +171,18 @@
     // lib.mapAttrs (_: w: w.port) cfg.worlds
     // lib.optionalAttrs cfg.snow.enable {snow = cfg.snow.port;};
   bridgePort = port: port + ruffle.bridgePortOffset;
+  # World sockets go through ws-resume.py, which keeps the session across a
+  # dropped page; login and Card-Jitsu Snow are short-lived, so websockify.
+  resumeBridge = pkgs.writers.writePython3Bin "houdini-ws-resume" {
+    libraries = [pkgs.python3Packages.websockets];
+    doCheck = false;
+  } (builtins.readFile ./ws-resume.py);
+  bridgeCommand = name: port: let
+    listen = toString (bridgePort port);
+  in
+    if cfg.worlds ? ${name}
+    then "${lib.getExe resumeBridge} --port ${listen} --target-port ${toString port} --grace ${toString cfg.resumeGrace}"
+    else "${lib.getExe pkgs.python3Packages.websockify} 127.0.0.1:${listen} 127.0.0.1:${toString port}";
   # global_crumbs.swf hardcodes the login server as 127.0.0.1 and sometimes
   # wins over servers.xml, so that host is mapped to the same bridges too.
   rufflePlayer = builtins.toJSON {
@@ -396,6 +410,15 @@ in {
       type = types.listOf types.str;
       default = [];
       description = "Extra bootstrap.py flags passed to every server.";
+    };
+
+    resumeGrace = mkOption {
+      type = types.int;
+      default = 600;
+      description = ''
+        Seconds a world session outlives its dropped page, kept open for the page to
+        resume. Houdini's own heartbeat grace must not be shorter, or it ends first.
+      '';
     };
 
     login.port = mkOption {
@@ -662,7 +685,7 @@ in {
           wantedBy = ["multi-user.target"];
           after = ["network.target"];
           serviceConfig = {
-            ExecStart = "${lib.getExe pkgs.python3Packages.websockify} 127.0.0.1:${toString (bridgePort port)} 127.0.0.1:${toString port}";
+            ExecStart = bridgeCommand name port;
             DynamicUser = true;
             Restart = "on-failure";
             RestartSec = 5;
