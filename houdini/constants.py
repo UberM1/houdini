@@ -31,6 +31,3 @@ class Language(enum.IntEnum):
 class ClientType(enum.Enum):
     Legacy = 'legacy'
     Vanilla = 'vanilla'
-
-# Friends-only server: two-player and waddle games pay ten times the original.
-MULTIPLAYER_COIN_MULTIPLIER = 10

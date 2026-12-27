@@ -37,6 +37,7 @@
     ++ lib.optional cfg.autoBuddies "--auto-buddies"
     ++ lib.optional cfg.reusableCodes "--reusable-codes"
     ++ lib.optionals (cfg.clientYearsBack != 0) ["--client-years-back" (toString cfg.clientYearsBack)]
+    ++ ["--payouts" "${payoutsFile}"]
     ++ lib.optionals (cfg.party.start != null) ["--party-start" cfg.party.start "--party-days" (toString cfg.party.days)]
     ++ cfg.extraArgs;
 
@@ -136,6 +137,10 @@
       "= ${prefix}/play/web_service/environment_data.xml".alias = environmentData;
       "= ${prefix}/play/servers.xml".alias = serversXml;
       "= ${prefix}/crossdomain.xml".alias = crossdomain;
+      "= ${prefix}/play/web_service/payouts.json" = {
+        alias = payoutsFile;
+        extraConfig = revalidate;
+      };
     }
     // lib.optionalAttrs (prefix != "" && web.overlayDir == null) {
       "${prefix}/" = {
@@ -222,6 +227,14 @@
       text = withRuffle;
       passAsFile = ["text"];
     } ''sed -E -f ${ownLinks} "$textPath" > $out'';
+  # One table for what Houdini pays and what the play page's entry screen shows.
+  payoutsFile = pkgs.writeText "payouts.json" (builtins.toJSON (lib.mapAttrs (_:
+    lib.mapAttrs (_: v:
+      if builtins.isList v
+      then map (x: x * cfg.coinMultiplier) v
+      else v * cfg.coinMultiplier))
+  cfg.payouts));
+
   environmentData = render "environment_data.xml" "${tpl}/media/play/web_service/environment_data.xml.template";
 
   # dash reads a Python config module. No secrets in it: Postgres is peer
@@ -349,6 +362,35 @@ in {
       type = types.bool;
       default = false;
       description = "Let a penguin redeem the same unlock code any number of times.";
+    };
+
+    coinMultiplier = mkOption {
+      type = types.ints.positive;
+      default = 1;
+      example = 10;
+      description = "Multiplies what every multiplayer game pays, Card-Jitsu Snow included.";
+    };
+
+    payouts = mkOption {
+      type = with types; attrsOf (attrsOf (either ints.unsigned (listOf ints.unsigned)));
+      default = {
+        mancala = {
+          win = 10;
+          lose = 5;
+          tie = 5;
+        };
+        four = {
+          win = 10;
+          lose = 5;
+          tie = 5;
+        };
+        sled.places = [20 10 5 5];
+        treasurehunt.multiplier = 1;
+      };
+      description = ''
+        Coins each multiplayer game pays before coinMultiplier, as Club Penguin had
+        them. Houdini pays from this and the play page's entry screen shows it.
+      '';
     };
 
     clientYearsBack = mkOption {
@@ -635,6 +677,7 @@ in {
             # The play client anchors windows at their centre, so without this
             # the player select lands in the bottom-right corner, off screen.
             APPLY_WINDOWMANAGER_OFFSET = "True";
+            COIN_MULTIPLIER = toString cfg.coinMultiplier;
           };
           serviceConfig.ExecStart = lib.getExe cfg.snow.package;
         });

@@ -1,6 +1,5 @@
 from houdini import IWaddle, handlers
 from houdini.handlers import XTPacket
-from houdini.constants import MULTIPLAYER_COIN_MULTIPLIER
 
 
 class SledRacingLogic(IWaddle):
@@ -10,7 +9,8 @@ class SledRacingLogic(IWaddle):
     def __init__(self, waddle):
         super().__init__(waddle)
 
-        self.payouts = [20, 10, 5, 5]
+        server = next(penguin for penguin in waddle.penguins if penguin is not None).server
+        self.payouts = list(server.payouts['sled']['places'])
 
     async def remove_penguin(self, p):
         await super().remove_penguin(p)
@@ -38,5 +38,5 @@ async def handle_send_move(p, player_id: int, x: float, y: float, time: float):
 @handlers.handler(XTPacket('zo', ext='z'))
 @handlers.waddle(SledRacingLogic)
 async def handle_game_over(p):
-    coins = p.waddle.get_payout() * MULTIPLAYER_COIN_MULTIPLIER
+    coins = p.waddle.get_payout()
     await p.add_coins(coins)

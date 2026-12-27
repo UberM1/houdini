@@ -51,11 +51,11 @@ in
       substituteInPlace app/protocols/metaplace/world.py \
         --replace-fail "reactor.listenTCP(port, self)" \
           "reactor.listenTCP(port, self, interface=__import__('os').environ.get('LISTEN_ADDRESS', '''))"
-      # Same x10 as Houdini's MULTIPLAYER_COIN_MULTIPLIER for the other multiplayer games.
+      # The module's coinMultiplier, so Snow pays like the other multiplayer games.
       for f in app/engine/game.py app/engine/tusk.py; do
         substituteInPlace $f --replace-fail \
           "coins = self.coins * (2 if double_coins else 1)" \
-          "coins = self.coins * (2 if double_coins else 1) * 10"
+          "coins = self.coins * (2 if double_coins else 1) * int(__import__('os').environ.get('COIN_MULTIPLIER', '1'))"
       done
     '';
 

@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 from logging.handlers import RotatingFileHandler
+from houdini import payouts
 
 from redis import asyncio as aioredis
 from cacheout import Cache
@@ -34,6 +35,7 @@ class Houdini:
         self.redis = None
         self.cache = None
         self.config = config
+        self.payouts = payouts.load(getattr(config, 'payouts', None))
         self.db = db
         self.peers_by_ip = {}
 
