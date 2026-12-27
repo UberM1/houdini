@@ -632,6 +632,9 @@ in {
             REDIS_HOST = cfg.redis.address;
             REDIS_PORT = toString cfg.redis.port;
             MEDIA_LOCATION = mediaUrl;
+            # The play client anchors windows at their centre, so without this
+            # the player select lands in the bottom-right corner, off screen.
+            APPLY_WINDOWMANAGER_OFFSET = "True";
           };
           serviceConfig.ExecStart = lib.getExe cfg.snow.package;
         });
