@@ -469,6 +469,13 @@ class CardJitsuWaterLogic(IWaddle):
     game_loop: Union[asyncio.Task, None] = None
     """Loop that handles updating the game"""
 
+    JOIN_TIMEOUT = 15
+    """Seconds to wait for every client to load before starting without the rest"""
+
+    join_timer: Union[asyncio.Task, None] = None
+
+    board_sent: bool = False
+
     players: List[WaterPlayer]
 
     def __init__(self, waddle):
@@ -497,6 +504,31 @@ class CardJitsuWaterLogic(IWaddle):
         if player is not None:
             self.players[player.seat_id].left = True
         await super().remove_penguin(p)
+        # the one who left may be the one everyone was waiting for
+        await self.send_board_when_loaded()
+
+    async def send_board_when_loaded(self, force: bool = False):
+        """Deal the board once every client still here has loaded the game"""
+        if self.board_sent:
+            return
+        waiting = [player for player in self.players if not player.joined and not player.left]
+        if waiting and not force:
+            if self.join_timer is None:
+                self.join_timer = asyncio.create_task(self.join_timeout())
+            return
+        # A client that never loads (Ruffle failing on water.swf) would leave the
+        # rest stuck on the tutorial screen, so it is dropped from the match.
+        for player in waiting:
+            player.left = True
+        self.board_sent = True
+        if self.join_timer is not None and self.join_timer is not asyncio.current_task():
+            self.join_timer.cancel()
+        await self.initiate_board()
+        await self.initiate_player_cards()
+
+    async def join_timeout(self):
+        await asyncio.sleep(self.JOIN_TIMEOUT)
+        await self.send_board_when_loaded(force=True)
 
     async def send_zm(self, *args):
         """Send a "zm" packet, used for various commands, to the clients"""
@@ -1033,17 +1065,8 @@ async def handle_get_game(p: Penguin):
     # CMD_PLAYER_INDEX
     await p.waddle.send_zm_client(player, "po", seat_id)
 
-    start_game = False
-    if isinstance(p.waddle, CardJitsuWaterLogic):
-        # to wait until all have joined
-        player.joined = True
-        start_game = all(player.joined for player in p.waddle.players)
-    elif isinstance(p.waddle, WaterSenseiLogic):
-        start_game = True
-
-    if start_game:
-        await p.waddle.initiate_board()
-        await p.waddle.initiate_player_cards()
+    player.joined = True
+    await p.waddle.send_board_when_loaded()
 
 
 @handlers.handler(XTPacket("zm", ext="z"), match=["103"])
