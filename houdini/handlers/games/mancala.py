@@ -1,5 +1,6 @@
 from houdini import ITable, handlers
 from houdini.handlers import XTPacket
+from houdini.constants import MULTIPLAYER_COIN_MULTIPLIER
 
 
 class MancalaLogic(ITable):
@@ -101,8 +102,8 @@ async def handle_send_move(p, hollow: int):
                 opponent = p.table.penguins[1 - seat_id]
                 scores = p.table.logic.final_scores()
                 mine, theirs = scores[seat_id], scores[1 - seat_id]
-                await p.add_coins(10 if mine > theirs else 5)
-                await opponent.add_coins(10 if theirs > mine else 5)
+                await p.add_coins((10 if mine > theirs else 5) * MULTIPLAYER_COIN_MULTIPLIER)
+                await opponent.add_coins((10 if theirs > mine else 5) * MULTIPLAYER_COIN_MULTIPLIER)
                 await p.table.reset()
                 return
 

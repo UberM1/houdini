@@ -1,4 +1,5 @@
 import random
+from houdini.constants import MULTIPLAYER_COIN_MULTIPLIER
 
 from houdini import ITable, handlers
 from houdini.handlers import XTPacket
@@ -198,7 +199,7 @@ async def handle_send_move(p, movie: str, direction: str, spade: int):
                 await p.add_stamp(p.server.stamps[418])
                 await opponent.add_stamp(p.server.stamps[418])
             if p.table.logic.turns == 0:
-                winnings = p.table.logic.determine_winnings()
+                winnings = p.table.logic.determine_winnings() * MULTIPLAYER_COIN_MULTIPLIER
                 await p.add_coins(winnings)
                 await opponent.add_coins(winnings)
                 await p.table.reset()

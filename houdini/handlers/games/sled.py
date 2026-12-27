@@ -1,5 +1,6 @@
 from houdini import IWaddle, handlers
 from houdini.handlers import XTPacket
+from houdini.constants import MULTIPLAYER_COIN_MULTIPLIER
 
 
 class SledRacingLogic(IWaddle):
@@ -37,5 +38,5 @@ async def handle_send_move(p, player_id: int, x: float, y: float, time: float):
 @handlers.handler(XTPacket('zo', ext='z'))
 @handlers.waddle(SledRacingLogic)
 async def handle_game_over(p):
-    coins = p.waddle.get_payout()
+    coins = p.waddle.get_payout() * MULTIPLAYER_COIN_MULTIPLIER
     await p.add_coins(coins)

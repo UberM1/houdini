@@ -1,5 +1,6 @@
 from houdini import ITable, handlers
 from houdini.handlers import XTPacket
+from houdini.constants import MULTIPLAYER_COIN_MULTIPLIER
 
 
 class ConnectFourLogic(ITable):
@@ -82,13 +83,13 @@ async def handle_send_move(p, col: int, row: int):
             p.table.logic.make_move(col, row)
             opponent = p.table.penguins[1 if p.table.logic.current_player == 1 else 0]
             if p.table.logic.is_position_win(col, row):
-                await p.add_coins(10)
-                await opponent.add_coins(5)
+                await p.add_coins(10 * MULTIPLAYER_COIN_MULTIPLIER)
+                await opponent.add_coins(5 * MULTIPLAYER_COIN_MULTIPLIER)
                 await p.table.reset()
                 return
             if p.table.logic.is_board_full():
-                await p.add_coins(5)
-                await opponent.add_coins(5)
+                await p.add_coins(5 * MULTIPLAYER_COIN_MULTIPLIER)
+                await opponent.add_coins(5 * MULTIPLAYER_COIN_MULTIPLIER)
                 await p.table.reset()
                 return
             p.table.logic.current_player = 2 if p.table.logic.current_player == 1 else 1
