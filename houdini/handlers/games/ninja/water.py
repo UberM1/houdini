@@ -1088,6 +1088,8 @@ async def handle_start_game(p: Penguin):
 async def handle_choose_card(p: Penguin, *, card_id: str):
     """Handle a player clicking on a card (which leaves it on a state where it is ready to use)"""
     player = p.waddle.get_player_by_penguin(p)
+    if player is None:  # finished already; late clicks still arrive
+        return
     await p.waddle.select_card(player, int(card_id))
 
 
@@ -1096,6 +1098,8 @@ async def handle_choose_card(p: Penguin, *, card_id: str):
 async def handle_player_move(p: Penguin, *, cell_id: str):
     """Handle a player moving to a different cell/stone"""
     player = p.waddle.get_player_by_penguin(p)
+    if player is None:  # finished already; late clicks still arrive
+        return
     available_cells_by_id = p.waddle.get_playable_cells(player)
     cell_id = int(cell_id)
 
@@ -1135,6 +1139,8 @@ async def handle_leave_match(p: Penguin):
 async def handle_throw_card(p: Penguin, *, cell_id: str):
     """Handle client using/throwing a card on a cell"""
     player: WaterPlayer = p.waddle.get_player_by_penguin(p)
+    if player is None:  # finished already; late clicks still arrive
+        return
     available_cells_by_id = p.waddle.get_playable_cells(player)
     cell_id = int(cell_id)
 

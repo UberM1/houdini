@@ -14,7 +14,8 @@ class SledRacingLogic(IWaddle):
     async def remove_penguin(self, p):
         await super().remove_penguin(p)
         await self.send_xt('uz', self.seats, *(f'{penguin.safe_name}|{penguin.color}|'
-                                               f'{penguin.hand}|{penguin.safe_name}' for penguin in self.penguins))
+                                               f'{penguin.hand}|{penguin.safe_name}' for penguin in self.penguins
+                                               if penguin is not None))
 
     def get_payout(self):
         return self.payouts.pop(0)

@@ -45,23 +45,18 @@ class MancalaLogic(ITable):
             return False
         elif self.current_player == 2 and hollow not in range(7, 13):
             return False
-        return True
+        return self.board[hollow] > 0
 
     def get_string(self):
         return ','.join(map(str, self.board))
 
-    def is_position_win(self):
-        if sum(self.board[0:6]) == 0 or sum(self.board[7:-1]) == 0:
-            if sum(self.board[0:6]) > sum(self.board[7:-1]):
-                return self.current_player == 1
-            return self.current_player == 2
-        return False
+    def is_game_over(self):
+        return sum(self.board[0:6]) == 0 or sum(self.board[7:13]) == 0
 
-    def is_position_tie(self):
-        if sum(self.board[0:6]) == 0 or sum(self.board[7:-1]) == 0:
-            if sum(self.board[0:6]) == sum(self.board[7:-1]):
-                return True
-        return False
+    def final_scores(self):
+        # When a side empties, each player keeps the stones left on their own
+        # side; the stores plus those decide, whoever made the last move.
+        return self.board[6] + sum(self.board[0:6]), self.board[13] + sum(self.board[7:13])
 
 
 @handlers.handler(XTPacket('gz', ext='z'))
@@ -101,16 +96,13 @@ async def handle_send_move(p, hollow: int):
 
             move_result = p.table.logic.make_move(hollow)
             await p.table.send_xt('zm', seat_id, hollow, move_result)
-            opponent = p.table.penguins[1 if p.table.logic.current_player == 1 else 0]
 
-            if p.table.logic.is_position_win():
-                await p.add_coins(10)
-                await opponent.add_coins(5)
-                await p.table.reset()
-                return
-            elif p.table.logic.is_position_tie():
-                await p.add_coins(5)
-                await opponent.add_coins(5)
+            if p.table.logic.is_game_over():
+                opponent = p.table.penguins[1 - seat_id]
+                scores = p.table.logic.final_scores()
+                mine, theirs = scores[seat_id], scores[1 - seat_id]
+                await p.add_coins(10 if mine > theirs else 5)
+                await opponent.add_coins(10 if theirs > mine else 5)
                 await p.table.reset()
                 return
 
