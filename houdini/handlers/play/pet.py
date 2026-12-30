@@ -313,6 +313,10 @@ async def handle_adopt_puffle_vanilla(p, type_id: int, name: str, subtype_id: in
     if len(p.puffles) >= 75:
         return await p.send_error(440)
 
+    limit = p.server.puffles[puffle_id].adoption_limit
+    if limit is not None and sum(owned.puffle_id == puffle_id for owned in p.puffles.values()) >= limit:
+        return await p.send_error(441)
+
     if type_id == 10:
         if not p.rainbow_adoptability:
             return await p.send_error(441)

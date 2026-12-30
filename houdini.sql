@@ -327,6 +327,7 @@ CREATE TABLE puffle (
   favourite_food SMALLINT NOT NULL,
   favourite_toy SMALLINT DEFAULT NULL,
   runaway_postcard SMALLINT DEFAULT NULL,
+  adoption_limit SMALLINT DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT puffle_ibfk_1 FOREIGN KEY (parent_id) REFERENCES puffle (id) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT puffle_ibfk_2 FOREIGN KEY (favourite_food) REFERENCES puffle_item (id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -343,6 +344,7 @@ COMMENT ON COLUMN puffle.cost IS 'Puffle cost';
 COMMENT ON COLUMN puffle.member IS 'Is member-only?';
 COMMENT ON COLUMN puffle.favourite_food IS 'Favourite puffle-care item';
 COMMENT ON COLUMN puffle.runaway_postcard IS 'Runaway postcard ID';
+COMMENT ON COLUMN puffle.adoption_limit IS 'How many one penguin may own, if limited';
 
 DROP TABLE IF EXISTS puffle_treasure_item;
 CREATE TABLE puffle_treasure_item (
@@ -9301,6 +9303,9 @@ INSERT INTO puffle (id, parent_id, name, cost, member, favourite_food, favourite
  (1025, 8, 'Orange Alien', 0, TRUE, 108, NULL, NULL),
  (1026, 6, 'Yellow Alien', 0, TRUE, 114, NULL, NULL),
  (1027, 4, 'Purple Alien', 0, TRUE, 110, NULL, NULL);
+
+INSERT INTO puffle (id, parent_id, name, cost, member, favourite_food, favourite_toy, runaway_postcard, adoption_limit) VALUES
+ (1028, 9, 'Reindeer', 0, TRUE, 113, NULL, NULL, 1);
  
 INSERT INTO puffle_treasure_puffle_item (puffle_id, puffle_item_id) VALUES
  (0, 115), (1, 115), (2, 115), (3, 115), (4, 115), (5, 115), (6, 115), (7, 115), (8, 115), (9, 115), (10, 115), (11, 115), (1000, 115), (1001, 115), (1002, 115), (1003, 115), (1004, 115), (1005, 115), (1006, 115), (1007, 115), (1008, 115), (1009, 115), (1010, 115), (1011, 115), (1012, 115), (1013, 115), (1014, 115), (1015, 115), (1016, 115), (1017, 115), (1018, 115), (1019, 115), (1020, 115), (1021, 115), (1022, 115), (1023, 115), (1024, 115), (1025, 115), (1026, 115), (1027, 115),

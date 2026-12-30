@@ -12,6 +12,7 @@ class Puffle(db.Model):
     favourite_food = db.Column(db.ForeignKey('puffle_item.id', ondelete='CASCADE', onupdate='CASCADE'), nullable=False)
     favourite_toy = db.Column(db.ForeignKey('puffle_item.id', ondelete='CASCADE', onupdate='CASCADE'))
     runaway_postcard = db.Column(db.ForeignKey('postcard.id', ondelete='CASCADE', onupdate='CASCADE'))
+    adoption_limit = db.Column(db.SmallInteger)
 
 
 class PuffleItem(db.Model):
